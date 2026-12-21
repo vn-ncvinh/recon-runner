@@ -1,0 +1,62 @@
+name: scan
+run-name: scan ${{ inputs.request_id }}
+
+# Inputs are read by the script from $GITHUB_EVENT_PATH, never via step env: GitHub prints step env in public logs.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: target
+        required: true
+        type: string
+      mode:
+        description: mode
+        required: true
+        type: choice
+        options: [passive, full]
+        default: passive
+      request_id:
+        description: request id
+        required: true
+        type: string
+      chat_id:
+        description: chat id
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Fetch data
+        env:
+          DATA_REPO: ${{ secrets.DATA_REPO }}
+          DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+        run: |
+          git clone -q --depth 1 "https://x-access-token:${DATA_REPO_TOKEN}@github.com/${DATA_REPO}.git" data >/dev/null 2>&1
+
+      - name: Install
+        run: pipx install "bbot>=3.1,<4" >/dev/null 2>&1
+
+      - name: Scan
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_DEFAULT_CHAT_ID: ${{ secrets.TG_DEFAULT_CHAT_ID }}
+        run: bash data/scripts/scan.sh
+
+      - name: Notify failure
+        if: failure()
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_DEFAULT_CHAT_ID: ${{ secrets.TG_DEFAULT_CHAT_ID }}
+        run: |
+          chat="$(jq -r '.inputs.chat_id // empty' "$GITHUB_EVENT_PATH")"
+          chat="${chat:-$TG_DEFAULT_CHAT_ID}"
+          rid="$(jq -r '.inputs.request_id // "?"' "$GITHUB_EVENT_PATH")"
+          curl -s -o /dev/null --max-time 30 "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${chat}" \
+            --data-urlencode "text=Scan #${rid} lỗi ở bước chuẩn bị/đẩy kết quả trong GitHub Actions."
