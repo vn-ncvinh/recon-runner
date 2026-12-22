@@ -49,8 +49,9 @@ jobs:
         run: bash data/scripts/scan.sh
 
       - name: Notify failure
-        if: failure()
+        if: failure() || cancelled()
         env:
+          JOB_STATUS: ${{ job.status }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_DEFAULT_CHAT_ID: ${{ secrets.TG_DEFAULT_CHAT_ID }}
         run: |
@@ -59,4 +60,4 @@ jobs:
           rid="$(jq -r '.inputs.request_id // "?"' "$GITHUB_EVENT_PATH")"
           curl -s -o /dev/null --max-time 30 "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${chat}" \
-            --data-urlencode "text=Scan #${rid} lỗi ở bước chuẩn bị/đẩy kết quả trong GitHub Actions."
+            --data-urlencode "text=$(if [ "$JOB_STATUS" = cancelled ]; then echo "Scan #${rid} bị huỷ (thủ công hoặc quá 330 phút), kết quả không được lưu."; else echo "Scan #${rid} lỗi ở bước chuẩn bị/đẩy kết quả trong GitHub Actions."; fi)"
